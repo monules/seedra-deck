@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Seedra · Every field sown on time</title>
+<style>
+/* ===========================================
+   FONTS (stored locally in ./fonts so the deck works offline)
+   =========================================== */
+@font-face{font-family:'Red Hat Display';font-weight:500;font-style:normal;font-display:swap;src:url(fonts/RedHatDisplay-500.woff2) format('woff2')}
+@font-face{font-family:'Red Hat Display';font-weight:700;font-style:normal;font-display:swap;src:url(fonts/RedHatDisplay-700.woff2) format('woff2')}
+@font-face{font-family:'Red Hat Display';font-weight:900;font-style:normal;font-display:swap;src:url(fonts/RedHatDisplay-900.woff2) format('woff2')}
+@font-face{font-family:'Red Hat Mono';font-weight:500;font-style:normal;font-display:swap;src:url(fonts/RedHatMono-500.woff2) format('woff2')}
+
+/* ===========================================
+   THEME TOKENS: change these to restyle the whole deck
+   =========================================== */
+:root{
+  --stage-bg:#000;
+  --slide-bg:#0E100E;
+  --text:#F3F5EF;
+  --muted:#9DA49A;
+  --faint:#5E635C;
+  --line:rgba(243,245,239,.14);
+  --lime:#8CC63F;
+  --lime-dim:rgba(140,198,63,.16);
+  --wheat:#D8B46A;
+  --font-display:'Red Hat Display',system-ui,sans-serif;
+  --font-mono:'Red Hat Mono',ui-monospace,monospace;
+  --pad:150px;
+  --ease:cubic-bezier(.16,1,.3,1);
+  --dur:.9s;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+
+/* ===========================================
+   FIXED 16:9 STAGE: MANDATORY BASE STYLES (viewport-base.css, full)
+   =========================================== */
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:var(--stage-bg,#000)}
+.deck-viewport{position:fixed;inset:0;overflow:hidden;background:var(--stage-bg,#000)}
+.deck-stage{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;transform-origin:0 0;background:var(--slide-bg,#fff)}
+.slide{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;display:block;visibility:hidden;opacity:0;pointer-events:none;background:var(--slide-bg,#fff)}
+.slide.active,.slide.visible{visibility:visible;opacity:1;pointer-events:auto;z-index:1}
+img,video,canvas,svg{max-width:100%;max-height:100%}
+.deck-controls{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:1000}
+@media print{
+  html,body{width:1920px;height:auto;overflow:visible;background:#fff}
+  .deck-viewport{position:static;overflow:visible;background:#fff}
+  .deck-stage{position:static;width:auto;height:auto;transform:none!important;background:none}
+  .slide{position:relative;display:block!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;width:1920px;height:1080px;break-after:page;page-break-after:always}
+  .slide:last-child{break-after:auto;page-break-after:auto}
+  .deck-controls{display:none!important}
+  .step,.reveal{opacity:1!important;transform:none!important}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.2s!important}}
+
+/* ===========================================
+   SLIDE SURFACES: keynote night gradient, pure black for video and drama
+   =========================================== */
+.slide{color:var(--text);font-family:var(--font-display);
+  background:radial-gradient(1400px 900px at 70% 30%,#242923 0%,#111411 55%,#050605 100%)}
+.slide.black{background:#000}
+.slide .bg-img{position:absolute;top:0;left:0;width:1920px;height:1080px;object-fit:cover;filter:saturate(.85) brightness(.55) contrast(1.08)}
+.slide .bg-img.fade{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40%);mask-image:linear-gradient(90deg,transparent,#000 40%)}
+.fineprint{position:absolute;left:var(--pad);bottom:118px;z-index:1;font:500 16px/1.4 var(--font-mono);letter-spacing:.03em;color:rgba(235,240,232,.5)}
+.credit{position:absolute;right:var(--pad);bottom:118px;z-index:1;font:500 15px/1 var(--font-mono);letter-spacing:.04em;color:rgba(235,240,232,.45)}
+.frame .credit{right:24px;bottom:auto;top:20px;background:rgba(5,6,5,.6);padding:8px 10px;border-radius:8px}
+.shade-left{position:absolute;inset:0;pointer-events:none;background:
+  linear-gradient(90deg,#050605 0%,#050605 24%,rgba(5,6,5,.86) 42%,rgba(5,6,5,0) 72%),
+  linear-gradient(180deg,#050605 0%,rgba(5,6,5,0) 26%),
+  linear-gradient(0deg,#050605 0%,rgba(5,6,5,.55) 22%,rgba(5,6,5,0) 46%)}
+
+/* ===========================================
+   CHROME: small brand mark and slide number (added by JS)
+   =========================================== */
+.chrome{position:absolute;bottom:56px;font:500 20px/1 var(--font-mono);letter-spacing:.14em;color:var(--faint);text-transform:uppercase;display:flex;align-items:center;gap:14px;z-index:2}
+.chrome.mark{left:var(--pad)}
+.chrome.mark svg{width:28px;height:28px;color:var(--muted)}
+.chrome.num{right:var(--pad)}
+
+/* ===========================================
+   TYPE SCALE (authored at 1920×1080)
+   =========================================== */
+.kicker{font:500 24px/1 var(--font-mono);letter-spacing:.16em;text-transform:uppercase;color:var(--lime)}
+.mega{font-weight:900;font-size:300px;line-height:.86;letter-spacing:-.045em}
+.mega small{font-size:120px;letter-spacing:-.03em;font-weight:900}
+.h-xl{font-weight:900;font-size:150px;line-height:.92;letter-spacing:-.035em}
+.h-l{font-weight:900;font-size:108px;line-height:.95;letter-spacing:-.03em}
+.h-m{font-weight:900;font-size:72px;line-height:1;letter-spacing:-.02em}
+.lead{font-weight:500;font-size:44px;line-height:1.3;color:var(--muted)}
+.note{font:500 22px/1.5 var(--font-mono);letter-spacing:.04em;color:var(--faint)}
+.lime{color:var(--lime)}
+.wheat{color:var(--wheat)}
+.foot{position:absolute;left:var(--pad);bottom:120px}
+
+/* Generic left-anchored content column */
+.col{position:absolute;left:var(--pad);top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:36px;z-index:1}
+.col.top{justify-content:flex-start;top:220px}
+
+/* ===========================================
+   ANIMATION: entrance on slide visible, and step-by-step builds
+   =========================================== */
+.reveal{opacity:0;transform:translateY(28px);transition:opacity var(--dur) var(--ease),transform var(--dur) var(--ease)}
+.slide.visible .reveal{opacity:1;transform:none}
+.slide.visible .reveal.d1{transition-delay:.12s}
+.slide.visible .reveal.d2{transition-delay:.28s}
+.slide.visible .reveal.d3{transition-delay:.44s}
+.slide.visible .reveal.d4{transition-delay:.6s}
+/* .step elements appear one per click/keypress, in DOM order */
+.step{opacity:0;transform:translateY(24px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.step.shown{opacity:1;transform:none}
+
+/* ===========================================
+   SLIDE 1: cold open
+   =========================================== */
+.cold .subtitle{position:absolute;left:0;right:0;bottom:170px;text-align:center;font:500 40px/1.4 var(--font-display);color:var(--text)}
+.cold .placeholder{position:absolute;left:0;right:0;top:470px;text-align:center;font:500 22px/1.6 var(--font-mono);letter-spacing:.12em;color:#3a3f39;text-transform:uppercase}
+.cold .wave{position:absolute;left:50%;top:540px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;height:60px}
+.cold .wave i{width:6px;height:56px;border-radius:3px;background:#2c312b;transform:scaleY(.2);animation:wave 1.4s ease-in-out infinite;animation-play-state:paused}
+.cold.playing .wave i{animation-play-state:running;background:#4a5a3c}
+.cold .subtitle{max-width:1400px;margin:0 auto;text-wrap:balance}
+@keyframes wave{0%,100%{transform:scaleY(.2)}50%{transform:scaleY(1)}}
+
+/* ===========================================
+   SLIDE 3: sowing-window timeline
+   =========================================== */
+.timeline{position:absolute;left:var(--pad);right:var(--pad);top:700px}
+.timeline .track{position:relative;height:18px;border-radius:9px;background:rgba(243,245,239,.08);overflow:hidden}
+.timeline .window{position:absolute;left:0;top:0;height:18px;width:23%;border-radius:9px;background:var(--lime);transform:scaleX(0);transform-origin:left;transition:transform 1.6s var(--ease) .5s}
+.slide.visible .timeline .window{transform:scaleX(1)}
+.timeline .labels{display:flex;justify-content:space-between;margin-top:26px;font:500 24px/1.3 var(--font-mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+.timeline .labels b{color:var(--lime);font-weight:500}
+
+/* ===========================================
+   SLIDE 4: 100-cell salinity grid
+   =========================================== */
+.grid100{position:absolute;right:var(--pad);top:220px;display:grid;grid-template-columns:repeat(10,56px);gap:10px}
+.grid100 i{width:56px;height:56px;border-radius:10px;background:var(--lime-dim);transform:scale(.6);opacity:0;transition:transform .6s var(--ease),opacity .6s var(--ease)}
+.grid100 i.salt{background:var(--wheat)}
+.slide.visible .grid100 i{transform:none;opacity:1}
+.legend{display:flex;gap:44px;font:500 24px/1 var(--font-mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+.legend span{display:flex;align-items:center;gap:14px}
+.legend i{width:22px;height:22px;border-radius:6px;display:inline-block}
+
+/* ===========================================
+   SLIDE 5: barriers with strike-through
+   =========================================== */
+.barriers{display:flex;gap:56px}
+.barriers span{position:relative;font-weight:900;font-size:96px;letter-spacing:-.03em;color:var(--text)}
+.barriers span::after{content:"";position:absolute;left:-6px;right:-6px;top:54%;height:10px;border-radius:5px;background:var(--lime);transform:scaleX(0);transform-origin:left;transition:transform .6s var(--ease) .35s}
+.barriers span.shown::after{transform:scaleX(1)}
+.barriers span.shown{color:var(--faint);transition:color .4s ease .5s,opacity .7s var(--ease),transform .7s var(--ease)}
+
+/* ===========================================
+   SLIDE 6: the reveal (three lines merge into Seedra)
+   =========================================== */
+.three{position:absolute;left:var(--pad);top:290px;display:flex;flex-direction:column;gap:34px;transition:opacity .8s var(--ease),transform .8s var(--ease)}
+.three .row{display:flex;align-items:baseline;gap:40px}
+.three .row b{font:500 30px/1 var(--font-mono);color:var(--lime);width:60px}
+.three .row span{font-weight:900;font-size:100px;letter-spacing:-.03em;line-height:1}
+.reveal-slide:has(.merge.shown) .three{opacity:0;transform:scale(.94) translateY(-20px)}
+.merge{position:absolute;inset:0}
+.merge .bg-img{opacity:0;transition:opacity 1.6s var(--ease)}
+.merge.shown .bg-img{opacity:1}
+.merge .brandline{position:absolute;left:var(--pad);top:250px;display:flex;align-items:center;gap:30px;font-weight:900;font-size:140px;letter-spacing:-.02em;line-height:1}
+.merge .brandline svg{width:140px;height:140px;color:var(--text)}
+.merge .tag{position:absolute;left:calc(var(--pad) + 6px);top:470px;font-weight:900;font-size:92px;letter-spacing:-.03em;line-height:1}
+.merge .tag2{position:absolute;left:calc(var(--pad) + 8px);top:720px}
+
+/* ===========================================
+   VIDEO SLIDES
+   =========================================== */
+.video-slide video{position:absolute;inset:0;width:1920px;height:1080px;object-fit:contain;background:#000}
+
+/* ===========================================
+   SLIDE 8: live demo
+   =========================================== */
+.chips{display:flex;gap:18px;flex-wrap:wrap}
+.chips span{font:500 24px/1 var(--font-mono);letter-spacing:.04em;color:var(--text);padding:16px 22px;border:1px solid var(--line);border-radius:999px;background:rgba(5,6,5,.55)}
+.btn-live{display:inline-flex;align-items:center;gap:18px;align-self:flex-start;font:700 34px/1 var(--font-display);color:#0E100E;background:var(--lime);padding:26px 40px;border-radius:999px;text-decoration:none;transition:transform .2s var(--ease),box-shadow .2s var(--ease)}
+.btn-live:hover{transform:translateY(-2px);box-shadow:0 14px 40px rgba(0,0,0,.55)}
+.btn-live:active{transform:translateY(1px)}
+.btn-live:focus-visible{outline:4px solid var(--text);outline-offset:6px}
+.btn-live .dot{width:14px;height:14px;border-radius:50%;background:#0E100E}
+.results{position:absolute;left:var(--pad);right:var(--pad);bottom:150px;display:flex;gap:110px;z-index:1}
+.results div{display:flex;flex-direction:column;gap:12px}
+.results strong{font-weight:900;font-size:120px;line-height:.9;letter-spacing:-.04em}
+.results span{font:500 24px/1.3 var(--font-mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+
+/* ===========================================
+   SPLIT LAYOUT: text left, framed render right
+   =========================================== */
+.frame{position:absolute;right:var(--pad);top:190px;width:820px;height:620px;border-radius:28px;overflow:hidden;box-shadow:0 40px 120px rgba(0,0,0,.6);outline:1px solid var(--line)}
+.frame img{width:100%;height:100%;object-fit:cover}
+.frame figcaption{position:absolute;left:28px;bottom:24px;font:500 20px/1 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text);background:rgba(5,6,5,.7);padding:12px 16px;border-radius:10px}
+
+/* ===========================================
+   SLIDE 10: what we own
+   =========================================== */
+.own{position:absolute;left:var(--pad);right:var(--pad);top:640px;display:grid;grid-template-columns:repeat(3,1fr);gap:60px;border-top:1px solid var(--line);padding-top:44px}
+.own.cards{top:530px;border-top:0;padding-top:0;gap:48px}
+.own figure{height:270px;border-radius:22px;overflow:hidden;outline:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.5);margin-bottom:28px}
+.own figure img{width:100%;height:100%;object-fit:cover}
+.own h3{font-weight:900;font-size:40px;margin-bottom:14px}
+.own p{font-weight:500;font-size:28px;line-height:1.4;color:var(--muted)}
+
+/* ===========================================
+   SLIDE 11: price list
+   =========================================== */
+.prices{position:absolute;right:var(--pad);top:300px;width:700px;display:flex;flex-direction:column}
+.prices div{display:flex;justify-content:space-between;align-items:baseline;padding:30px 0;border-bottom:1px solid var(--line)}
+.prices div:first-child{border-top:1px solid var(--line)}
+.prices b{font-weight:900;font-size:56px;letter-spacing:-.02em}
+.prices span{font-weight:500;font-size:30px;color:var(--muted)}
+
+/* ===========================================
+   SLIDE 12: TAM / SAM / SOM circles
+   =========================================== */
+.circles{position:absolute;left:220px;top:150px;width:780px;height:780px}
+.circles i{position:absolute;border-radius:50%;left:50%;bottom:0;transform:translateX(-50%)}
+.circles .tam{width:780px;height:780px;border:2px solid var(--line);background:rgba(243,245,239,.03)}
+.circles .sam{width:400px;height:400px;border:2px solid rgba(140,198,63,.5);background:var(--lime-dim)}
+.circles .som{width:120px;height:120px;background:var(--lime)}
+.mkt{position:absolute;left:1120px;top:250px;display:flex;flex-direction:column;gap:64px}
+.mkt div{display:flex;flex-direction:column;gap:10px}
+.mkt b{font-weight:900;font-size:96px;line-height:.9;letter-spacing:-.04em}
+.mkt span{font:500 24px/1.4 var(--font-mono);letter-spacing:.05em;color:var(--muted);text-transform:uppercase}
+
+/* ===========================================
+   SLIDE 13: 2×2 competition map
+   =========================================== */
+.map{position:absolute;right:var(--pad);top:150px;width:760px;height:760px;border-left:2px solid var(--line);border-bottom:2px solid var(--line)}
+.map::before,.map::after{content:"";position:absolute;background:rgba(243,245,239,.07)}
+.map::before{left:50%;top:0;bottom:0;width:2px}
+.map::after{top:50%;left:0;right:0;height:2px}
+.map .ax{position:absolute;font:500 20px/1.2 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.map .ax.y1{left:-22px;top:0;transform:translateX(-100%);text-align:right}
+.map .ax.y2{left:-22px;bottom:0;transform:translateX(-100%);text-align:right}
+.map .ax.x1{left:0;bottom:-46px}
+.map .ax.x2{right:0;bottom:-46px}
+.map .dot{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:14px;font-weight:700;font-size:26px;color:var(--muted);white-space:nowrap}
+.map .dot i{width:22px;height:22px;border-radius:50%;background:var(--faint);flex:none}
+.map .dot.us{color:var(--text);font-weight:900;font-size:34px}
+.map .dot.us i{width:34px;height:34px;background:var(--lime);outline:2px solid rgba(140,198,63,.35);outline-offset:10px}
+
+/* ===========================================
+   SLIDE 14: go-to-market steps
+   =========================================== */
+.gtm{display:flex;flex-direction:column;gap:30px;margin-top:10px}
+.gtm div{display:flex;gap:30px;align-items:baseline}
+.gtm b{font:500 26px/1 var(--font-mono);color:var(--lime);width:50px;flex:none}
+.gtm span{font-weight:700;font-size:40px;line-height:1.25}
+.gtm em{font-style:normal;color:var(--muted);font-weight:500;font-size:30px}
+
+/* ===========================================
+   SLIDE 15: the money
+   =========================================== */
+.nums{position:absolute;left:var(--pad);right:var(--pad);top:250px;display:grid;grid-template-columns:repeat(3,1fr);gap:60px}
+.nums div{display:flex;flex-direction:column;gap:16px}
+.nums strong{font-weight:900;font-size:150px;line-height:.9;letter-spacing:-.045em;white-space:nowrap}
+.nums span{font:500 24px/1.4 var(--font-mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+.funding{position:absolute;left:var(--pad);right:var(--pad);top:640px}
+.funding .bar{display:flex;height:64px;border-radius:14px;overflow:hidden;margin-top:22px}
+.funding .bar i{display:flex;align-items:center;padding-left:18px;font:500 21px/1 var(--font-mono);font-style:normal;color:#0E100E;white-space:nowrap;overflow:hidden}
+
+/* ===========================================
+   SLIDE 16: team
+   =========================================== */
+.team{position:absolute;left:var(--pad);right:var(--pad);top:330px;display:grid;grid-template-columns:repeat(7,1fr);gap:26px}
+.person{display:flex;flex-direction:column;gap:14px}
+.avatar{width:190px;height:190px;border-radius:50%;background:linear-gradient(145deg,#2a3029,#171a17);outline:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:72px;color:var(--lime);overflow:hidden}
+.avatar{position:relative}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.person h3{font-weight:900;font-size:34px;margin-top:8px}
+.person p{font:500 19px/1.35 var(--font-mono);letter-spacing:.04em;color:var(--muted);text-transform:uppercase}
+.advisors{position:absolute;left:var(--pad);right:var(--pad);top:800px;display:flex;align-items:center;gap:44px;border-top:1px solid var(--line);padding-top:36px}
+.advisors .tag{font:500 22px/1 var(--font-mono);letter-spacing:.14em;color:var(--lime);text-transform:uppercase;width:250px}
+.advisors span{display:flex;align-items:center;gap:16px;font-weight:500;font-size:26px;color:var(--muted)}
+.advisors i{width:46px;height:46px;border-radius:50%;border:2px dashed var(--faint);flex:none}
+
+/* ===========================================
+   SLIDE 17: the ask
+   =========================================== */
+.use{position:absolute;right:var(--pad);top:330px;width:620px;display:flex;flex-direction:column;gap:26px}
+.use figure{height:300px;border-radius:22px;overflow:hidden;outline:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.5);margin-bottom:10px}
+.use figure img{width:100%;height:100%;object-fit:cover;object-position:50% 70%}
+.use h3{font:500 22px/1 var(--font-mono);letter-spacing:.14em;color:var(--lime);text-transform:uppercase;margin-bottom:6px}
+.use div{font-weight:700;font-size:38px;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.milestone{position:absolute;left:var(--pad);bottom:150px;display:flex;align-items:center;gap:22px;font:500 26px/1 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text)}
+.milestone i{width:16px;height:16px;border-radius:50%;background:var(--lime)}
+
+/* ===========================================
+   SLIDE 18: one more thing
+   =========================================== */
+.omt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:120px;letter-spacing:-.03em}
+
+/* ===========================================
+   CLOSING SLIDE: lanes + logo
+   =========================================== */
+.lanes{position:absolute;left:0;right:0;bottom:0;height:320px;perspective:900px;opacity:.5}
+.lanes i{position:absolute;bottom:0;width:2px;height:440px;background:linear-gradient(transparent,var(--lime));transform-origin:bottom;transform:rotateX(68deg) scaleY(0);transition:transform 1.4s var(--ease)}
+.slide.visible .lanes i{transform:rotateX(68deg) scaleY(1)}
+.close-logo{position:absolute;left:var(--pad);top:230px;width:170px;height:170px;color:var(--text)}
+.close-title{position:absolute;left:var(--pad);top:450px}
+.close-sub{position:absolute;left:calc(var(--pad) + 6px);top:630px;max-width:1100px}
+.close-url{position:absolute;right:var(--pad);bottom:170px;z-index:1;text-align:right;font:500 26px/1.6 var(--font-mono);letter-spacing:.02em;color:var(--muted)}
+.close-url b{display:block;color:var(--text);font-size:30px;font-weight:500}
+
+/* ===========================================
+   APPENDIX: denser reference slides for Q&A
+   =========================================== */
+.appx .head{position:absolute;left:var(--pad);top:110px;display:flex;flex-direction:column;gap:22px}
+.appx .head .h-m{font-size:64px}
+.tbl{position:absolute;left:var(--pad);right:var(--pad);top:300px;width:calc(100% - 2 * var(--pad));border-collapse:collapse;font-size:26px}
+.tbl th{font:500 20px/1 var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--lime);text-align:left;padding:0 24px 20px 0;border-bottom:1px solid var(--line)}
+.tbl td{padding:20px 24px 20px 0;border-bottom:1px solid var(--line);color:var(--muted);font-weight:500;line-height:1.35;vertical-align:top}
+.tbl td:first-child{color:var(--text);font-weight:700;white-space:nowrap}
+.tbl td.num,.tbl th.num{text-align:right;color:var(--text);font-variant-numeric:tabular-nums;padding-right:0}
+.tbl th.num{color:var(--lime)}
+.tbl tr.total td{color:var(--lime);font-weight:900;border-bottom:none}
+.swot{position:absolute;left:var(--pad);right:var(--pad);top:290px;bottom:130px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:24px}
+.swot div{border:1px solid var(--line);border-radius:22px;padding:34px 38px;background:rgba(243,245,239,.025)}
+.swot h3{font:500 22px/1 var(--font-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--lime);margin-bottom:18px}
+.swot p{font-weight:500;font-size:27px;line-height:1.45;color:var(--muted)}
+.road{position:absolute;left:var(--pad);right:var(--pad);top:440px;display:grid;grid-template-columns:repeat(5,1fr);gap:30px;border-top:2px solid var(--line);padding-top:40px}
+.road div{position:relative}
+.road div::before{content:"";position:absolute;top:-52px;left:0;width:22px;height:22px;border-radius:50%;background:var(--faint)}
+.road div.done::before{background:var(--lime)}
+.road b{display:block;font:500 22px/1 var(--font-mono);letter-spacing:.1em;color:var(--lime);text-transform:uppercase;margin-bottom:14px}
+.road h3{font-weight:900;font-size:34px;margin-bottom:10px}
+.road p{font-weight:500;font-size:24px;line-height:1.4;color:var(--muted)}
+
+/* ===========================================
+   BLACKOUT (press B) and INLINE EDITING (press E)
+   =========================================== */
+.blackout{position:fixed;inset:0;background:#000;z-index:5000;opacity:0;pointer-events:none;transition:opacity .4s ease}
+.blackout.on{opacity:1;pointer-events:auto}
+.edit-hotzone{position:fixed;top:0;left:0;width:80px;height:80px;z-index:10000;cursor:pointer}
+.edit-toggle{position:fixed;top:18px;left:18px;z-index:10001;opacity:0;pointer-events:none;transition:opacity .3s ease;font:500 14px/1 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:#0E100E;background:var(--lime);border:0;border-radius:999px;padding:12px 16px;cursor:pointer}
+.edit-toggle.show,.edit-toggle.active{opacity:1;pointer-events:auto}
+body.editing [data-editable]{outline:1px dashed rgba(140,198,63,.6);outline-offset:6px}
+</style>
+</head>
+<body>
+
+<!-- LOGO SYMBOL (from the Seedra website): drone seen from above, rotors as leaves -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mark" viewBox="0 0 100 100"><g transform="rotate(-18 50 50)"><g fill="#8CC63F" fill-rule="evenodd"><path id="lf" d="M50 40C37 33 33 15 50 2C67 15 63 33 50 40ZM50 16.5a8.5 8.5 0 1 0 .01 0Z"/><use href="#lf" transform="rotate(90 50 50)"/><use href="#lf" transform="rotate(180 50 50)"/><use href="#lf" transform="rotate(270 50 50)"/></g><g fill="currentColor"><path d="M50 25V75M25 50H75" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><rect x="40" y="40" width="20" height="20" rx="6" transform="rotate(45 50 50)"/><circle cx="50" cy="25" r="5.5"/><circle cx="75" cy="50" r="5.5"/><circle cx="50" cy="75" r="5.5"/><circle cx="25" cy="50" r="5.5"/></g></g></symbol></svg>
+
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+<!-- ============ 1 · COLD OPEN (Saidumar) ============ -->
+<section class="slide black cold" data-bare aria-label="Cold open">
+  <!-- Voice message: plays on the first click -->
+  <audio id="farmerAudio" src="assets/voice.mp3" preload="auto"></audio>
+  <div class="placeholder">Voice message · a farmer in Uzbekistan</div>
+  <div class="wave" aria-hidden="true"><i style="animation-delay:0s"></i><i style="animation-delay:.1s"></i><i style="animation-delay:.2s"></i><i style="animation-delay:.3s"></i><i style="animation-delay:.4s"></i><i style="animation-delay:.5s"></i><i style="animation-delay:.6s"></i><i style="animation-delay:.7s"></i><i style="animation-delay:.8s"></i></div>
+  <div class="subtitle" id="farmerSubs" aria-live="polite"></div>
+</section>
+
+<!-- ============ 2 · 1.4 MILLION ============ -->
+<section class="slide" aria-label="Uzbeks working abroad">
+  <img class="bg-img fade" src="assets/photo_lone_worker.jpg" alt="A lone farm worker in a large field near Khiva" style="left:620px;width:1300px">
+  <div class="shade-left"></div>
+  <div class="credit">Photo: Jean Housen · CC BY-SA 4.0 · Wikimedia Commons</div>
+  <div class="col">
+    <div class="kicker reveal">The problem</div>
+    <div class="mega reveal d1">1.4<small> million</small></div>
+    <div class="lead reveal d2" data-editable>Uzbeks working abroad.</div>
+  </div>
+  <div class="note foot" data-editable>Labour shortages cost up to 30% of some harvests</div>
+</section>
+
+<!-- ============ 3 · A FEW WEEKS ============ -->
+<section class="slide" aria-label="Short sowing window">
+  <img class="bg-img fade" src="assets/photo_harvested_field.jpg" alt="A harvested field in Uzbekistan, ready for the next crop" style="left:700px;width:1220px">
+  <div class="shade-left"></div>
+  <div class="credit" style="bottom:auto;top:96px">Photo: Ziegler175 · CC BY-SA 3.0 · Wikimedia Commons</div>
+  <div class="col top" style="top:250px">
+    <div class="h-xl reveal">A few weeks.</div>
+    <div class="lead reveal d1" data-editable>To sow the second crop after the wheat harvest.</div>
+  </div>
+  <div class="timeline reveal d2" aria-hidden="true">
+    <div class="track"><div class="window"></div></div>
+    <div class="labels"><span><b>June · wheat harvest</b></span><span><b>Sowing window</b></span><span>Every week late cuts the second harvest</span></div>
+  </div>
+  <div class="note foot" data-editable>305,400 ha of repeat and intermediate crops in one season</div>
+</section>
+
+<!-- ============ 4 · 51% ============ -->
+<section class="slide" aria-label="Salt-affected land">
+  <div class="col">
+    <div class="mega reveal wheat">51%</div>
+    <div class="lead reveal d1" data-editable style="max-width:760px">of irrigated land is salt-affected.<br>Hand sowing uses one rate everywhere.</div>
+    <div class="legend reveal d2"><span><i style="background:var(--wheat)"></i>Salty: needs more seed</span><span><i style="background:var(--lime-dim)"></i>Good soil</span></div>
+  </div>
+  <div class="grid100" id="grid100" aria-hidden="true"></div>
+</section>
+
+<!-- ============ 5 · WHY DRONES DON'T REACH SMALL FARMS ============ -->
+<section class="slide" aria-label="Barriers to owning a drone">
+  <img class="bg-img" src="assets/air_product.jpg" alt="" style="left:420px;width:1500px">
+  <div class="shade-left"></div>
+  <div class="col">
+    <div class="kicker reveal">Drones already exist</div>
+    <div class="h-l reveal d1" data-editable>A small farm still<br>can't use one.</div>
+    <div class="barriers"><span class="step">Import</span><span class="step">Permit</span><span class="step">Pilot</span></div>
+    <div class="lead step" data-editable>What if the farmer never has to own the drone?</div>
+  </div>
+</section>
+
+<!-- ============ 6 · THE REVEAL ============ -->
+<section class="slide reveal-slide" aria-label="Introducing Seedra">
+  <div class="three">
+    <div class="row step"><b>01</b><span>A seeding drone for open fields.</span></div>
+    <div class="row step"><b>02</b><span>A planting robot for greenhouses.</span></div>
+    <div class="row step"><b>03</b><span>A crew that runs them for you.</span></div>
+  </div>
+  <div class="merge step">
+    <img class="bg-img" src="assets/air_hero.jpg" alt="Seedra Air drone over wheat stubble" style="left:320px;width:1600px">
+    <div class="shade-left"></div>
+    <div class="brandline"><svg aria-hidden="true"><use href="#mark"/></svg>SEEDRA</div>
+    <div class="tag">One service.<br><span class="lime">Every field sown on time.</span></div>
+    <div class="lead tag2" data-editable>A drone. A robot. A crew.</div>
+  </div>
+</section>
+
+<!-- ============ 7 · HOW IT WORKS VIDEO (Daesan) ============ -->
+<section class="slide black video-slide" data-bare aria-label="How it works video">
+  <video src="assets/seedra-how-it-works.mp4" data-autoplay playsinline preload="auto"></video>
+</section>
+
+<!-- ============ 8 · LIVE DEMO ============ -->
+<section class="slide" aria-label="Live simulation demo">
+  <img class="bg-img" src="assets/air_mission.jpg" alt="" style="left:420px;width:1500px">
+  <div class="shade-left"></div>
+  <div class="col top" style="top:170px">
+    <div class="kicker reveal">Live demo · simulation</div>
+    <div class="h-l reveal d1">Seedra Air,<br>0.6 hectares.</div>
+    <div class="chips reveal d2"><span>2 drones</span><span>Wind 2 m/s</span><span>80 kg/ha</span><span>Salinity map on</span></div>
+    <a class="btn-live reveal d3" href="https://eldaregemberdiev.github.io/TIAE/drone.html" target="_blank" rel="noopener"><span class="dot"></span>Open the live simulation</a>
+  </div>
+  <div class="results">
+    <div class="step"><strong>2:44</strong><span>Mission time, 2 drones</span></div>
+    <div class="step"><strong class="lime">0 kg</strong><span>Seed lost off the field</span></div>
+    <div class="step"><strong>≈ 2 h</strong><span>Same field, one worker by hand</span></div>
+  </div>
+</section>
+
+<!-- ============ 9 · SEEDRA GROUND ============ -->
+<section class="slide" aria-label="Seedra Ground robot">
+  <div class="col">
+    <div class="kicker reveal">Seedra Ground · greenhouses</div>
+    <div class="mega reveal d1">97%</div>
+    <div class="lead reveal d2" data-editable style="max-width:760px">of seeds at the right spacing.<br>Missed a seed? It stops and drops another.</div>
+  </div>
+  <figure class="frame reveal d2"><img src="assets/ground_product.jpg" alt="Seedra Ground planting robot on a greenhouse bed"><figcaption>TurtleBot3 · LiDAR · seed counter</figcaption></figure>
+</section>
+
+<!-- ============ 10 · WHAT'S REAL, WHAT WE OWN ============ -->
+<section class="slide" aria-label="Simulation status and our edge">
+  <div class="col top" style="top:200px">
+    <div class="h-l reveal">Simulated today.</div>
+    <div class="h-l reveal d1 lime">Field tests from spring 2027.</div>
+  </div>
+  <div class="own cards">
+    <div class="reveal d2"><figure><img src="assets/still_kit.jpg" alt="Seedra drone with swappable seed tank and spinning spreader"></figure><h3>Seeding kit</h3><p>Fits drones already on the market.</p></div>
+    <div class="reveal d3"><figure><img src="assets/still_route.jpg" alt="Flight route planned over a field"></figure><h3>Our software</h3><p>Plans, meters and reports every job.</p></div>
+    <div class="reveal d4"><figure><img src="assets/still_report.jpg" alt="Mission report with area, flight time and seed sown"></figure><h3>Local data</h3><p>Every job improves our calibration.</p></div>
+  </div>
+</section>
+
+<!-- ============ 11 · PRICING (Eldar) ============ -->
+<section class="slide" aria-label="Pricing">
+  <div class="col">
+    <div class="kicker reveal">Business model · robots as a service</div>
+    <div class="mega reveal d1">$15<small> / ha</small></div>
+    <div class="lead reveal d2">Drone seeding, operator included.</div>
+  </div>
+  <div class="prices reveal d3">
+    <div><b>$12 / ha</b><span>Spraying, same drone</span></div>
+    <div><b>$150 / mo</b><span>Greenhouse robot rental</span></div>
+    <div><b>−15%</b><span>Seasonal package</span></div>
+    <div><b>Agroportal</b><span>State booking system</span></div>
+  </div>
+</section>
+
+<!-- ============ 12 · MARKET ============ -->
+<section class="slide" aria-label="Market size">
+  <div class="circles reveal" aria-hidden="true"><i class="tam"></i><i class="sam"></i><i class="som"></i></div>
+  <div class="mkt">
+    <div class="reveal d1"><b>$72M</b><span>Total market · Uzbekistan</span></div>
+    <div class="reveal d2"><b class="lime">$6.1M</b><span>Repeat crops + greenhouses</span></div>
+    <div class="reveal d3"><b>$61.5K</b><span>Year one · ≈ 1% · Tashkent region</span></div>
+  </div>
+</section>
+
+<!-- ============ 13 · COMPETITION ============ -->
+<section class="slide" aria-label="Competition map">
+  <div class="col" style="max-width:720px">
+    <div class="kicker reveal">Competition</div>
+    <div class="h-l reveal d1">An empty corner.</div>
+    <div class="lead reveal d2">Precise, and easy for a small farm to get.</div>
+  </div>
+  <div class="map reveal d2" aria-label="Precision versus access map">
+    <span class="ax y1">Precise</span><span class="ax y2">Imprecise</span>
+    <span class="ax x1">Hard for small farms</span><span class="ax x2">Easy for small farms</span>
+    <div class="dot" style="left:22%;top:22%"><i></i>Buy a drone</div>
+    <div class="dot" style="left:26%;top:42%"><i></i>Tractor seeder</div>
+    <div class="dot" style="left:36%;top:62%"><i></i>State Drone Service</div>
+    <div class="dot" style="left:70%;top:82%"><i></i>Hired workers</div>
+    <div class="dot us step" style="left:80%;top:20%"><i></i>Seedra</div>
+  </div>
+</section>
+
+<!-- ============ 14 · GO-TO-MARKET ============ -->
+<section class="slide" aria-label="Go to market">
+  <div class="col" style="max-width:860px">
+    <div class="kicker reveal">Go-to-market</div>
+    <div class="h-l reveal d1">Seeing is believing.</div>
+    <div class="gtm reveal d2">
+      <div><b>01</b><span>Demo days on a neighbour's field<br><em>First demo farm: Azamat's family farm</em></span></div>
+      <div><b>02</b><span>Seed dealers</span></div>
+      <div><b>03</b><span>Telegram channel and farmer groups</span></div>
+      <div><b>04</b><span>Agroportal listing from day one</span></div>
+    </div>
+  </div>
+  <figure class="frame reveal d3"><img src="assets/photo_farmers_field.jpg" alt="Farmers talking at the edge of a field in Namangan province"><figcaption>Farmers in Namangan province</figcaption><span class="credit">Photo: Shuhrataxmedov · CC BY-SA 3.0</span></figure>
+</section>
+
+<!-- ============ 15 · THE MONEY ============ -->
+<section class="slide" aria-label="Financials">
+  <div class="kicker reveal" style="position:absolute;left:var(--pad);top:150px">The money · team estimates</div>
+  <div class="nums">
+    <div class="step"><strong>$71K</strong><span>To launch</span></div>
+    <div class="step"><strong>$61.5K</strong><span>Year-one revenue</span></div>
+    <div class="step"><strong class="lime">2,100 ha</strong><span>Break-even · about half the plan</span></div>
+  </div>
+  <div class="funding step">
+    <div class="note">Where the $71K comes from</div>
+    <div class="bar">
+      <i style="width:35.2%;background:var(--lime)">Pre-Startup Package $25K</i>
+      <i style="width:35.2%;background:#B9DE86">Seed investment $25K</i>
+      <i style="width:11.3%;background:#6E8F4A;color:var(--text)">Inha $8K</i>
+      <i style="width:9.9%;background:#4A5E36;color:var(--text)">Farms $7K</i>
+      <i style="width:8.4%;background:#353F2C;color:var(--text)">Team $6K</i>
+    </div>
+  </div>
+  <div class="note foot step" data-editable>Year two: 4 drones, 20 robots, 3 regions · ≈ $136.5K revenue</div>
+</section>
+
+<!-- ============ 16 · TEAM (Saidumar) ============ -->
+<section class="slide" aria-label="Team">
+  <div class="kicker reveal" style="position:absolute;left:var(--pad);top:150px">The team</div>
+  <div class="h-m reveal d1" style="position:absolute;left:var(--pad);top:200px">Seven people.</div>
+  <!-- Photos: drop square JPGs into assets/team/ with these names; the letter shows until a photo exists. -->
+  <div class="team">
+    <div class="person reveal d1"><div class="avatar">S<img src="assets/team/saidumar.jpg" alt="Saidumar" onerror="this.remove()"></div><h3>Saidumar</h3><p>CEO</p></div>
+    <div class="person reveal d1"><div class="avatar">D<img src="assets/team/daesan.jpg" alt="Daesan" onerror="this.remove()"></div><h3>Daesan</h3><p>CTO · machines and simulations</p></div>
+    <div class="person reveal d2"><div class="avatar">E<img src="assets/team/eldar.jpg" alt="Eldar" onerror="this.remove()"></div><h3>Eldar</h3><p>Marketing and expansion</p></div>
+    <div class="person reveal d2"><div class="avatar">T<img src="assets/team/timothy.jpg" alt="Timothy" onerror="this.remove()"></div><h3>Timothy</h3><p>Financial model</p></div>
+    <div class="person reveal d3"><div class="avatar">A<img src="assets/team/akbarjon.jpg" alt="Akbarjon" onerror="this.remove()"></div><h3>Akbarjon</h3><p>Hardware and field crews</p></div>
+    <div class="person reveal d3"><div class="avatar">A<img src="assets/team/azamat.jpg" alt="Azamat" onerror="this.remove()"></div><h3>Azamat</h3><p>Country manager · Uzbekistan</p></div>
+    <div class="person reveal d4"><div class="avatar">E<img src="assets/team/eaint-mhuu.jpg" alt="Eaint Mhuu" onerror="this.remove()"></div><h3>Eaint Mhuu</h3><p>Brand and visuals</p></div>
+  </div>
+  <div class="advisors reveal d4">
+    <div class="tag">Advisors · recruiting</div>
+    <span><i></i>Robotics professor, Inha</span>
+    <span><i></i>Agronomist, Tashkent</span>
+    <span><i></i>Certified drone operator</span>
+  </div>
+</section>
+
+<!-- ============ 17 · THE ASK ============ -->
+<section class="slide" aria-label="The ask">
+  <div class="col top" style="top:250px">
+    <div class="kicker reveal">The ask</div>
+    <div class="mega reveal d1" style="font-size:250px">$25,000</div>
+    <div class="h-m reveal d2">for <span class="lime">10%</span> of Seedra</div>
+    <div class="note reveal d2">$250K post-money valuation</div>
+  </div>
+  <div class="use reveal d3" style="top:190px">
+    <figure><img src="assets/air_product.jpg" alt="Seedra Air drone with seeding kit"></figure>
+    <h3>What it buys</h3>
+    <div>2 drones + seeding kits</div>
+    <div>Operator training</div>
+    <div>Launch marketing</div>
+  </div>
+  <div class="milestone reveal d4"><i></i>First field demonstration · Tashkent region · June 2027</div>
+</section>
+
+<!-- ============ 18 · ONE MORE THING ============ -->
+<section class="slide black" data-bare aria-label="One more thing">
+  <div class="omt reveal">One more thing.</div>
+</section>
+
+<!-- ============ 19 · ROVER VIDEO ============ -->
+<section class="slide black video-slide" data-bare aria-label="Seedra Rover video">
+  <video src="assets/seedra-rover.mp4" data-autoplay playsinline preload="auto"></video>
+</section>
+
+<!-- ============ 20 · CLOSE ============ -->
+<section class="slide" aria-label="Closing">
+  <img class="bg-img" src="assets/air_hero.jpg" alt="" style="left:800px;width:1120px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 40%);mask-image:linear-gradient(90deg,transparent,#000 40%)">
+  <div class="shade-left"></div>
+  <svg class="close-logo reveal" aria-hidden="true"><use href="#mark"/></svg>
+  <div class="h-xl close-title reveal d1">Seed happens.</div>
+  <div class="lead close-sub reveal d2" data-editable>By 2031, the leading precision-seeding service in Central Asia.</div>
+  <div class="close-url reveal d3"><b>eldaregemberdiev.github.io/TIAE</b>Try both simulations</div>
+  <div class="lanes" id="lanes" aria-hidden="true"></div>
+  <div class="fineprint">The voice message at the start of this presentation was generated with AI.</div>
+</section>
+
+<!-- ============ APPENDIX A1 · SWOT ============ -->
+<section class="slide appx" aria-label="Appendix: SWOT">
+  <div class="head"><div class="kicker">Appendix · for questions</div><div class="h-m">SWOT</div></div>
+  <div class="swot">
+    <div><h3>Strengths</h3><p>Farm network through Azamat · machines for both fields and greenhouses · seeding-specific software · low-cost kit that fits several drones · multilingual team</p></div>
+    <div><h3>Weaknesses</h3><p>Simulated data only · no operating history · small capital base · robot built on an educational platform</p></div>
+    <div><h3>Opportunities</h3><p>Agroportal booking and drone liberalisation · rural labour shortage · pasture sowing · greenhouse tax cuts · KOICA programmes</p></div>
+    <div><h3>Threats</h3><p>Permit delays · state or foreign firms adding seeding · wind, dust and heat · breakdowns in peak season · currency risk</p></div>
+  </div>
+</section>
+
+<!-- ============ APPENDIX A2 · FIVE FORCES ============ -->
+<section class="slide appx" aria-label="Appendix: Five Forces">
+  <div class="head"><div class="kicker">Appendix · for questions</div><div class="h-m">Five Forces</div></div>
+  <table class="tbl">
+    <tr><th>Force</th><th>Threat</th><th>Our response</th></tr>
+    <tr><td>New entrants</td><td>Medium</td><td>Permit rules are a barrier but easing; we enter early with local relationships</td></tr>
+    <tr><td>Rivalry</td><td>Low to medium</td><td>Few private seeding providers; we specialise instead of competing on price</td></tr>
+    <tr><td>Supplier power</td><td>High</td><td>Few Chinese drone makers; our kit fits more than one platform</td></tr>
+    <tr><td>Buyer power</td><td>Medium</td><td>Price-sensitive farmers; clear per-hectare prices and planting reports</td></tr>
+    <tr><td>Substitutes</td><td>High</td><td>Hand sowing, tractor seeders, seedlings; we win on timing, seed savings and labour</td></tr>
+  </table>
+</section>
+
+<!-- ============ APPENDIX A3 · PRICES ============ -->
+<section class="slide appx" aria-label="Appendix: Price structure">
+  <div class="head"><div class="kicker">Appendix · for questions</div><div class="h-m">Price structure</div></div>
+  <table class="tbl">
+    <tr><th>Option</th><th>What the farmer gets</th><th class="num">Price</th></tr>
+    <tr><td>Air seeding</td><td>Field seeded by our operator; farmer supplies seed</td><td class="num">$15 / ha (+$2 variable rate)</td></tr>
+    <tr><td>Air spraying</td><td>Crop protection or foliar feeding</td><td class="num">$12 / ha</td></tr>
+    <tr><td>Ground rental</td><td>One robot with setup, training and support</td><td class="num">$150 / month</td></tr>
+    <tr><td>Seasonal package</td><td>Air seeding and spraying plus one robot</td><td class="num">15% off</td></tr>
+    <tr><td>Cost floor</td><td>Variable cost per drone hectare</td><td class="num">≈ $3 / ha</td></tr>
+  </table>
+</section>
+
+<!-- ============ APPENDIX A4 · YEAR-ONE FORECAST ============ -->
+<section class="slide appx" aria-label="Appendix: Year-one forecast">
+  <div class="head"><div class="kicker">Appendix · for questions</div><div class="h-m">Year-one forecast, 2027</div></div>
+  <table class="tbl">
+    <tr><th>Line</th><th>Assumption</th><th class="num">USD</th></tr>
+    <tr><td>Air seeding</td><td>2,000 ha × $15</td><td class="num">30,000</td></tr>
+    <tr><td>Air spraying</td><td>2,000 ha × $12</td><td class="num">24,000</td></tr>
+    <tr><td>Ground rental</td><td>10 robots × 5 months × $150</td><td class="num">7,500</td></tr>
+    <tr><td>Variable costs</td><td>Per-hectare and robot running costs</td><td class="num">(13,000)</td></tr>
+    <tr><td>Fixed costs</td><td>Depreciation, vehicle, insurance, marketing, base, software, permits</td><td class="num">(28,350)</td></tr>
+    <tr class="total"><td>Operating result</td><td>Before founder salaries</td><td class="num">20,150</td></tr>
+  </table>
+</section>
+
+<!-- ============ APPENDIX A5 · RISKS ============ -->
+<section class="slide appx" aria-label="Appendix: Risks">
+  <div class="head"><div class="kicker">Appendix · for questions</div><div class="h-m">Main risks</div></div>
+  <table class="tbl">
+    <tr><th>Risk</th><th>Likelihood / impact</th><th>Mitigation</th></tr>
+    <tr><td>Drone permits</td><td>High / High</td><td>Uzbek LLC, Agroportal, legal adviser; licensed partner operator as fallback</td></tr>
+    <tr><td>Battery life, breakdowns</td><td>High / High</td><td>Four battery sets per drone, generator, spares, two-drone minimum</td></tr>
+    <tr><td>Wind, dust, heat</td><td>High / Medium</td><td>Software wind limit, dawn and evening flights, drift compensation</td></tr>
+    <tr><td>Simulation vs field</td><td>Medium / High</td><td>Calibration trials before selling; careful promises in contracts</td></tr>
+    <tr><td>Germination blamed on us</td><td>Medium / Medium</td><td>Farmer supplies seed; contract defines rate; planting report as evidence</td></tr>
+  </table>
+</section>
+
+<!-- ============ APPENDIX A6 · ROADMAP ============ -->
+<section class="slide appx" aria-label="Appendix: Roadmap">
+  <div class="head"><div class="kicker">Appendix · for questions</div><div class="h-m">Roadmap to the first field</div></div>
+  <div class="road">
+    <div class="done"><b>Dec 2026</b><h3>Simulations</h3><p>3D models and missions of both machines. Brand and website.</p></div>
+    <div><b>Feb–Mar 2027</b><h3>Ground build</h3><p>Physical robot on TurtleBot3 and a first greenhouse trial.</p></div>
+    <div><b>Mar 2027</b><h3>Air kit</h3><p>Seeder kit on a full-size drone, with bench tests.</p></div>
+    <div><b>Apr–May 2027</b><h3>Calibration</h3><p>Drift and rate software tested with real seed in real wind.</p></div>
+    <div><b>Jun–Jul 2027</b><h3>First demo</h3><p>Field demonstration on a partner farm in Tashkent region.</p></div>
+  </div>
+</section>
+
+</main>
+</div>
+
+<div class="blackout" id="blackout"></div>
+<div class="edit-hotzone" id="editHotzone"></div>
+<button class="edit-toggle" id="editToggle" title="Edit mode (E)">Edit text</button>
+
+<script>
+/* ===========================================
+   DECORATIVE BUILDERS: salinity grid and closing lanes
+   =========================================== */
+(function buildDecor(){
+  const SALTY_CELLS=51, GRID_CELLS=100, LANE_COUNT=24;
+  const grid=document.getElementById('grid100');
+  // A fixed pseudo-random pattern so the grid looks the same every time
+  const salty=new Set();
+  let seed=7;
+  while(salty.size<SALTY_CELLS){seed=(seed*9301+49297)%233280;salty.add(Math.floor(seed/233280*GRID_CELLS))}
+  for(let i=0;i<GRID_CELLS;i++){
+    const c=document.createElement('i');
+    if(salty.has(i))c.className='salt';
+    c.style.transitionDelay=(0.2+(i%10)*0.03+Math.floor(i/10)*0.03)+'s';
+    grid.appendChild(c);
+  }
+  const lanes=document.getElementById('lanes');
+  for(let i=0;i<LANE_COUNT;i++){
+    const l=document.createElement('i');
+    l.style.left=(40+i*80)+'px';
+    l.style.transitionDelay=(0.3+i*0.04)+'s';
+    lanes.appendChild(l);
+  }
+})();
+
+/* ===========================================
+   SLIDE PRESENTATION CONTROLLER
+   Next: → ↓ Space PageDown Enter or click · Back: ← ↑ PageUp Backspace
+   B or . = black screen · F = fullscreen · Home/End = first/last slide
+   =========================================== */
+class SlidePresentation{
+  constructor(){
+    this.stage=document.getElementById('deckStage');
+    this.slides=[...document.querySelectorAll('.slide')];
+    this.current=0;
+    this.audioStarted=false;
+    this.addChrome();
+    this.setupStageScale();
+    this.setupKeyboardNav();
+    this.setupPointerNav();
+    const fromHash=parseInt(location.hash.slice(1),10);
+    this.showSlide(Number.isFinite(fromHash)?fromHash-1:0,'forward');
+  }
+
+  /* Brand mark bottom-left and slide number bottom-right on normal slides */
+  addChrome(){
+    const firstAppx=this.slides.findIndex(s=>s.classList.contains('appx'));
+    const mainCount=firstAppx>0?firstAppx:this.slides.length;
+    this.slides.forEach((s,i)=>{
+      if(s.hasAttribute('data-bare'))return;
+      const mark=document.createElement('div');
+      mark.className='chrome mark';
+      mark.innerHTML='<svg aria-hidden="true"><use href="#mark"/></svg>Seedra';
+      const num=document.createElement('div');
+      num.className='chrome num';
+      num.textContent=i<mainCount?String(i+1).padStart(2,'0')+' / '+mainCount:'Appendix';
+      s.append(mark,num);
+    });
+  }
+
+  setupStageScale(){
+    const scale=()=>{
+      const f=Math.min(innerWidth/1920,innerHeight/1080);
+      this.stage.style.transform=`translate(${(innerWidth-1920*f)/2}px,${(innerHeight-1080*f)/2}px) scale(${f})`;
+    };
+    scale();
+    addEventListener('resize',scale);
+  }
+
+  steps(slide){return [...slide.querySelectorAll('.step')]}
+
+  next(){
+    const slide=this.slides[this.current];
+    // The cold open plays the farmer audio on the first press, if the file loaded
+    if(slide.classList.contains('cold')&&!this.audioStarted){
+      this.audioStarted=true;
+      const a=document.getElementById('farmerAudio');
+      if(a&&a.readyState>0){
+        a.currentTime=0;
+        a.play().catch(err=>console.warn('Farmer audio could not play',err));
+        return;
+      }
+    }
+    const hidden=this.steps(slide).find(s=>!s.classList.contains('shown'));
+    if(hidden){hidden.classList.add('shown');return}
+    this.showSlide(this.current+1,'forward');
+  }
+
+  prev(){
+    const shown=this.steps(this.slides[this.current]).filter(s=>s.classList.contains('shown'));
+    if(shown.length){shown[shown.length-1].classList.remove('shown');return}
+    this.showSlide(this.current-1,'back');
+  }
+
+  showSlide(index,direction){
+    const target=Math.max(0,Math.min(index,this.slides.length-1));
+    this.slides[this.current].querySelectorAll('video,audio').forEach(m=>m.pause());
+    this.current=target;
+    this.slides.forEach((s,i)=>{
+      const on=i===target;
+      s.classList.toggle('active',on);
+      s.classList.toggle('visible',on);
+    });
+    const slide=this.slides[target];
+    // Going forward, builds start hidden. Going back, the slide shows finished.
+    this.steps(slide).forEach(s=>s.classList.toggle('shown',direction==='back'));
+    if(slide.classList.contains('cold'))this.audioStarted=false;
+    const v=slide.querySelector('video[data-autoplay]');
+    if(v){v.currentTime=0;v.play().catch(err=>console.warn('Video could not autoplay',err))}
+    history.replaceState(null,'','#'+(target+1));
+  }
+
+  setupKeyboardNav(){
+    document.addEventListener('keydown',e=>{
+      if(document.body.classList.contains('editing'))return;
+      const k=e.key;
+      if(['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(k)){e.preventDefault();this.next()}
+      else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();this.prev()}
+      else if(k==='Home')this.showSlide(0,'forward');
+      else if(k==='End')this.showSlide(this.slides.length-1,'back');
+      else if(k==='b'||k==='B'||k==='.')document.getElementById('blackout').classList.toggle('on');
+      else if(k==='f'||k==='F'){
+        if(document.fullscreenElement)document.exitFullscreen();
+        else document.documentElement.requestFullscreen().catch(err=>console.warn('Fullscreen refused',err));
+      }
+    });
+  }
+
+  setupPointerNav(){
+    // Click anywhere to advance, except on links and buttons. Clicking a video replays it.
+    this.stage.addEventListener('click',e=>{
+      if(document.body.classList.contains('editing'))return;
+      if(e.target.closest('a,button'))return;
+      const v=e.target.closest('video');
+      if(v&&v.paused&&v.currentTime>0){v.currentTime=0;v.play().catch(()=>{});return}
+      this.next();
+    });
+    const SWIPE_PX=50;
+    let x0=null;
+    this.stage.addEventListener('touchstart',e=>{x0=e.touches[0].clientX},{passive:true});
+    this.stage.addEventListener('touchend',e=>{
+      if(x0===null)return;
+      const dx=e.changedTouches[0].clientX-x0;
+      if(Math.abs(dx)>SWIPE_PX){if(dx<0)this.next();else this.prev()}
+      x0=null;
+    });
+  }
+}
+const deck=new SlidePresentation();
+
+/* Cold-open subtitles, timed to assets/voice.mp3 (start second, text). Adjust a start time if a line lags. */
+const FARMER_SUBS=[
+  [0,'We mainly grow wheat and cotton. Our land is about five hectares.'],
+  [6.6,'We harvest the wheat in June. Then we need to prepare the land and plant another crop.'],
+  [11.4,'We can’t afford to waste time.'],
+  [14.2,'Finding workers is quite difficult nowadays. Most young people have moved to the cities or gone abroad.'],
+  [21.0,'Not everyone wants to work in the fields, especially in the heat.'],
+  [23.9,'We pay daily workers around 150,000 to 200,000 Uzbek soms.'],
+  [28.1,'I’ve seen drones in neighboring fields. They’re fast, but expensive.'],
+  [32.3,'You also need to know how to operate them.'],
+];
+(function syncFarmerSubs(){
+  const audio=document.getElementById('farmerAudio');
+  const box=document.getElementById('farmerSubs');
+  const cold=audio&&audio.closest('.slide');
+  if(!audio||!box)return;
+  const render=()=>{
+    const t=audio.currentTime;
+    const cue=audio.ended?null:[...FARMER_SUBS].reverse().find(([start])=>t>=start);
+    const text=cue&&(audio.currentTime>0)?cue[1]:'';
+    if(box.textContent!==text)box.textContent=text;
+  };
+  audio.addEventListener('timeupdate',render);
+  audio.addEventListener('play',()=>cold.classList.add('playing'));
+  ['pause','ended'].forEach(ev=>audio.addEventListener(ev,()=>{cold.classList.remove('playing');render()}));
+  audio.addEventListener('error',()=>console.warn('Voice message failed to load',audio.error));
+})();
+
+/* ===========================================
+   INLINE EDITING: press E or hover the top-left corner
+   Edits to marked text are saved in this browser (localStorage)
+   =========================================== */
+const editor={
+  isActive:false,
+  key:'seedra-deck-edits-v1',
+  nodes(){return [...document.querySelectorAll('[data-editable]')]},
+  load(){
+    try{
+      const saved=JSON.parse(localStorage.getItem(this.key)||'{}');
+      this.nodes().forEach((n,i)=>{if(typeof saved[i]==='string')n.textContent=saved[i]});
+    }catch(err){console.warn('Could not load saved edits',err)}
+  },
+  save(){
+    const data={};
+    this.nodes().forEach((n,i)=>{data[i]=n.textContent});
+    try{localStorage.setItem(this.key,JSON.stringify(data))}catch(err){console.warn('Could not save edits',err)}
+  },
+  toggleEditMode(){
+    this.isActive=!this.isActive;
+    document.body.classList.toggle('editing',this.isActive);
+    this.nodes().forEach(n=>{n.contentEditable=this.isActive?'plaintext-only':'false'});
+    const t=document.getElementById('editToggle');
+    t.classList.toggle('active',this.isActive);
+    t.textContent=this.isActive?'Done editing':'Edit text';
+    if(!this.isActive)this.save();
+  }
+};
+const editToggle=document.getElementById('editToggle');
+const hotzone=document.getElementById('editHotzone');
+let hideTimeout=null;
+const HIDE_DELAY_MS=400;
+const scheduleHide=()=>{hideTimeout=setTimeout(()=>{if(!editor.isActive)editToggle.classList.remove('show')},HIDE_DELAY_MS)};
+editToggle.addEventListener('click',()=>editor.toggleEditMode());
+hotzone.addEventListener('click',()=>editor.toggleEditMode());
+hotzone.addEventListener('mouseenter',()=>{clearTimeout(hideTimeout);editToggle.classList.add('show')});
+hotzone.addEventListener('mouseleave',scheduleHide);
+editToggle.addEventListener('mouseenter',()=>clearTimeout(hideTimeout));
+editToggle.addEventListener('mouseleave',scheduleHide);
+document.addEventListener('keydown',e=>{
+  if(e.target.isContentEditable)return;
+  if(e.key==='e'||e.key==='E')editor.toggleEditMode();
+});
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key==='s'&&editor.isActive){e.preventDefault();editor.save()}
+});
+</script>
+</body>
+</html>

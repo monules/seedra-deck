@@ -1,0 +1,16 @@
+# Original team photos stay local; the deck uses the crops in assets/team/
+assets/akbarjon.jpg
+assets/azamat.JPG
+assets/daesan.jpg
+assets/eant.jpg
+assets/eldar.jpg
+assets/tim.jpg
+assets/umar.HEIC
+
+# Source text and renders the deck does not use
+assets/voice-subs.txt
+assets/air_coverage.jpg
+assets/ground_mission.jpg
+assets/still_spray.jpg
+
+.DS_Store
